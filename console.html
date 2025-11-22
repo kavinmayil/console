@@ -1,0 +1,548 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<title>Phone Gamepad — PS4 Style (All Features)</title>
+<style>
+:root{
+  --bg:#0f1724; --card:#0b1220; --accent:#1f8cff; --muted:#9aa7bf; --white:#ecf0f6;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;font-family:Inter,system-ui,Roboto,Arial;color:var(--white);background:linear-gradient(180deg,#071022 0%, #071a2b 100%);}
+.app{max-width:920px;margin:10px auto;padding:12px}
+.header{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-bottom:10px}
+.brand{font-weight:700;font-size:18px}
+.row{display:flex;gap:8px;align-items:center}
+.card{background:linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01));padding:12px;border-radius:14px;box-shadow:0 8px 30px rgba(2,6,23,0.6)}
+.form input, .form button, .form select{width:100%;padding:10px;border-radius:8px;border:0;background:rgba(255,255,255,0.04);color:var(--white);outline:none}
+.form{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+.form .full{grid-column:1/-1}
+.btn{background:var(--accent);border-radius:10px;padding:10px 12px;color:white;border:0;font-weight:600}
+.small{padding:8px 10px;font-size:14px}
+.status{font-size:13px;color:var(--muted);margin-top:6px}
+
+/* Layout: left stick, right buttons, shoulder */
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px}
+.left-pane, .right-pane{min-height:360px}
+.joystick-wrap{display:flex;justify-content:center;align-items:center;height:100%}
+#joystick{width:190px;height:190px;border-radius:50%;background:linear-gradient(180deg,#0b2133,#052034);display:flex;align-items:center;justify-content:center;position:relative;touch-action:none}
+#stick{width:78px;height:78px;border-radius:50%;background:linear-gradient(180deg,#4ea6ff,#1f6fe6);box-shadow:0 6px 22px rgba(31,111,230,0.25);transform:translate(-50%,-50%);position:absolute;left:50%;top:50%}
+
+.right-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:center;height:100%}
+.face{display:grid;grid-template-columns:repeat(2,80px);gap:10px;justify-content:center}
+.btn-face{width:80px;height:80px;border-radius:14px;background:#071b2a;border:1px solid rgba(255,255,255,0.03);display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700;color:var(--white);touch-action:none}
+.btn-shoulder{height:46px;border-radius:10px;background:#071a2a;display:flex;align-items:center;justify-content:center;font-weight:700}
+
+/* triggers as range controls */
+.trigger-wrap{display:flex;gap:8px;flex-direction:column;align-items:center}
+.trigger{width:140px}
+
+.controls-bottom{display:flex;gap:8px;justify-content:space-between;margin-top:12px}
+.small-card{padding:8px;border-radius:10px;background:rgba(255,255,255,0.02);width:100%}
+
+/* extra UI */
+.options{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.switch{display:inline-flex;align-items:center;gap:8px;padding:6px 10px;border-radius:12px;background:rgba(255,255,255,0.02)}
+.hint{font-size:12px;color:var(--muted);margin-top:6px}
+
+/* responsive */
+@media(max-width:840px){
+  .controls{grid-template-columns:1fr;gap:12px}
+  .right-grid{grid-template-columns:repeat(2,1fr)}
+  .form{grid-template-columns:1fr; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="header">
+    <div class="brand">Phone Gamepad — PS4 Style (All Features)</div>
+    <div class="row">
+      <button id="allowGyro" class="btn small">Allow Gyro</button>
+      <button id="calib" class="btn small" title="Calibrate neutral tilt">Calibrate</button>
+    </div>
+  </div>
+
+  <div class="card form">
+    <input id="serverIp" class="full" placeholder="WebSocket Server (ws://192.168.1.100:8080)" />
+    <input id="username" placeholder="Your name (Player)" />
+    <input id="roomId" placeholder="Room ID (room42)" />
+    <button id="connectBtn" class="btn">Connect</button>
+    <div class="full" style="display:flex;gap:8px">
+      <button id="disconnectBtn" class="btn small" style="flex:1;background:#ff6b6b">Disconnect</button>
+      <button id="qrBtn" class="btn small" style="flex:1;background:#4cd964">QR (show)</button>
+    </div>
+    <div class="full status" id="status">Not connected — saved settings will auto-connect</div>
+  </div>
+
+  <div class="card options">
+    <div class="switch"><label><input id="vibrateToggle" type="checkbox" checked> Vibration on press</label></div>
+    <div class="switch"><label><input id="gyroToggle" type="checkbox" checked> Gyro → joystick</label></div>
+    <div class="switch"><label>Sensitivity: <select id="sensitivity"><option value="0.6">Low</option><option value="1" selected>Normal</option><option value="1.6">High</option></select></label></div>
+    <div class="switch"><label><input id="autoconnect" type="checkbox" checked> Auto-connect on load</label></div>
+    <div style="margin-left:auto;font-size:12px;color:var(--muted)">Mayil's build</div>
+  </div>
+
+  <div class="controls">
+    <div class="left-pane card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <div><strong id="who">Not connected</strong><div class="hint" id="connInfo"></div></div>
+        <div style="text-align:right">
+          <div class="hint">L1 / L2</div>
+          <div style="display:flex;gap:6px">
+            <div class="btn-shoulder" id="l1">L1</div>
+            <div style="width:8px"></div>
+            <input id="l2" class="trigger" type="range" min="0" max="1" step="0.01" value="0">
+          </div>
+        </div>
+      </div>
+
+      <div class="joystick-wrap">
+        <div id="joystick">
+          <div id="stick"></div>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:8px;margin-top:8px;justify-content:space-between">
+        <div class="small-card card" style="flex:1;text-align:center">
+          <div>Left Stick</div>
+          <div class="hint">Use touch or gyro</div>
+        </div>
+        <div class="small-card card" style="width:120px;text-align:center">
+          <div>Start / Select</div>
+          <div style="display:flex;gap:6px;margin-top:6px">
+            <div class="btn-face" id="start">Start</div>
+            <div class="btn-face" id="select">Select</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="right-pane card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <div style="text-align:left">
+          <div class="hint">R1 / R2</div>
+          <div style="display:flex;gap:6px">
+            <div class="btn-shoulder" id="r1">R1</div>
+            <input id="r2" class="trigger" type="range" min="0" max="1" step="0.01" value="0" style="flex:1">
+          </div>
+        </div>
+        <div style="font-size:13px;color:var(--muted)">Tilt: <span id="tiltVal">0,0</span></div>
+      </div>
+
+      <div class="right-grid">
+        <div style="display:flex;flex-direction:column;gap:8px;align-items:center;justify-content:center">
+          <div class="btn-face" id="btnUp">▲</div>
+          <div style="display:flex;gap:8px">
+            <div class="btn-face" id="btnLeft">◀</div>
+            <div class="btn-face" id="btnDown">▼</div>
+            <div class="btn-face" id="btnRight">▶</div>
+          </div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px">
+          <div style="display:flex;gap:8px">
+            <div class="btn-face" id="xBtn">X</div>
+            <div class="btn-face" id="yBtn">Y</div>
+          </div>
+          <div style="display:flex;gap:8px">
+            <div class="btn-face" id="aBtn">A</div>
+            <div class="btn-face" id="bBtn">B</div>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top:12px;display:flex;gap:8px">
+        <div class="small-card card" style="flex:1">
+          <div style="font-weight:700">Extra</div>
+          <div class="hint">Touch buttons vibrate and send events</div>
+        </div>
+        <div class="small-card card" style="width:140px;text-align:center">
+          <div><button id="fullBtn" class="btn small">Fullscreen</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="hint" style="margin-top:12px">Tip: For best latency keep phone & laptop on same Wi-Fi. Use the saved settings to auto-connect next time.</div>
+</div>
+
+<!-- QR modal (simple) -->
+<div id="qrModal" style="position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.6);z-index:999">
+  <div style="background:#071022;padding:16px;border-radius:12px;text-align:center">
+    <div style="color:var(--muted);margin-bottom:8px">Scan to connect (open ws url in phone browser)</div>
+    <canvas id="qrCanvas" width="240" height="240" style="background:#fff;border-radius:6px"></canvas>
+    <div style="margin-top:8px"><button id="qrClose" class="btn small">Close</button></div>
+  </div>
+</div>
+
+<script>
+/* ---------- SETTINGS & STORAGE ---------- */
+const savedKey = 'phone_gamepad_v1';
+const defaults = { server:'', name:'', room:'room42', vibrate:true, gyro:true, sens:1, auto:true };
+let state = Object.assign({}, defaults, JSON.parse(localStorage.getItem(savedKey)||'{}'));
+
+/* UI elements */
+const serverIpEl = document.getElementById('serverIp');
+const usernameEl = document.getElementById('username');
+const roomEl = document.getElementById('roomId');
+const connectBtn = document.getElementById('connectBtn');
+const disconnectBtn = document.getElementById('disconnectBtn');
+const statusEl = document.getElementById('status');
+const whoEl = document.getElementById('who');
+const connInfoEl = document.getElementById('connInfo');
+const vibrateToggle = document.getElementById('vibrateToggle');
+const gyroToggle = document.getElementById('gyroToggle');
+const sensEl = document.getElementById('sensitivity');
+const autoEl = document.getElementById('autoconnect');
+const allowGyroBtn = document.getElementById('allowGyro');
+const calibBtn = document.getElementById('calib');
+const tiltVal = document.getElementById('tiltVal');
+const qrBtn = document.getElementById('qrBtn');
+const qrModal = document.getElementById('qrModal');
+const qrCanvas = document.getElementById('qrCanvas');
+const qrClose = document.getElementById('qrClose');
+const fullBtn = document.getElementById('fullBtn');
+
+/* buttons */
+const buttons = {
+  A: document.getElementById('aBtn'),
+  B: document.getElementById('bBtn'),
+  X: document.getElementById('xBtn'),
+  Y: document.getElementById('yBtn'),
+  Up: document.getElementById('btnUp'),
+  Down: document.getElementById('btnDown'),
+  Left: document.getElementById('btnLeft'),
+  Right: document.getElementById('btnRight'),
+  Start: document.getElementById('start'),
+  Select: document.getElementById('select'),
+  L1: document.getElementById('l1'),
+  R1: document.getElementById('r1')
+};
+const l2El = document.getElementById('l2'), r2El = document.getElementById('r2');
+
+/* joystick */
+const joystick = document.getElementById('joystick');
+const stick = document.getElementById('stick');
+let dragging=false, joy={x:0,y:0}, sendInterval=null;
+
+/* gyro */
+let gyroEnabled = !!state.gyro;
+let vibEnabled = !!state.vibrate;
+let sens = state.sens || 1;
+let calibrated = {alpha:0,beta:0,gamma:0};
+let calibSet=false;
+
+/* websocket */
+let ws = null;
+let connected=false;
+
+/* init UI with saved values */
+serverIpEl.value = state.server||'';
+usernameEl.value = state.name||'Player';
+roomEl.value = state.room||'room42';
+vibrateToggle.checked = state.vibrate!==false;
+gyroToggle.checked = state.gyro!==false;
+sensEl.value = state.sens||1;
+autoEl.checked = state.auto!==false;
+
+/* helper: save settings */
+function saveState(){
+  const s = { server:serverIpEl.value, name:usernameEl.value, room:roomEl.value,
+              vibrate:vibrateToggle.checked, gyro:gyroToggle.checked, sens:parseFloat(sensEl.value), auto:autoEl.checked };
+  localStorage.setItem(savedKey, JSON.stringify(s));
+}
+
+/* ---------- VIBRATION ---------- */
+function vibrate(ms=30){
+  if(!vibrateToggle.checked) return;
+  if(navigator.vibrate) navigator.vibrate(ms);
+}
+
+/* ---------- WEBSOCKET ---------- */
+function setStatus(txt){
+  statusEl.textContent = txt;
+}
+function connectToServer(){
+  saveState();
+  const url = serverIpEl.value.trim();
+  if(!url){ setStatus('Enter WebSocket server URL'); return; }
+  try{
+    ws = new WebSocket(url);
+  }catch(e){
+    setStatus('Bad WebSocket URL');
+    return;
+  }
+  setStatus('Connecting to '+url+' ...');
+  ws.onopen = ()=> {
+    const payload = { type:'auth', name: usernameEl.value||'Player', room: roomEl.value||'room42' };
+    ws.send(JSON.stringify(payload));
+  };
+  ws.onmessage = (ev) => {
+    let d={}; try{ d = JSON.parse(ev.data); }catch(e){}
+    if(d.type==='auth-ok'){
+      connected=true;
+      whoEl.textContent = (usernameEl.value||'Player')+' → '+(d.serverName||'Laptop');
+      connInfoEl.textContent = 'Room: '+(d.room || roomEl.value);
+      setStatus('Connected — sending input');
+      startSendLoop();
+    } else if(d.type==='auth-fail'){
+      setStatus('Auth failed: '+(d.reason||''));
+      ws.close();
+    } else {
+      // handle other messages if needed
+    }
+  };
+  ws.onclose = ()=> {
+    connected=false;
+    setStatus('Disconnected');
+    stopSendLoop();
+    // release keys: server will handle but we clear local
+  };
+  ws.onerror = (e)=> {
+    console.error('WS error', e);
+    setStatus('Connection error');
+  };
+}
+connectBtn.addEventListener('click', connectToServer);
+disconnectBtn.addEventListener('click', ()=>{
+  if(ws) ws.close();
+  ws=null;
+  connected=false;
+  setStatus('Disconnected by user');
+  stopSendLoop();
+});
+
+/* auto-connect on load if enabled */
+window.addEventListener('load', ()=>{
+  if(autoEl.checked && serverIpEl.value.trim()) {
+    setTimeout(()=>{ connectToServer(); }, 300);
+  }
+});
+
+/* ---------- SEND LOOP ---------- */
+function startSendLoop(){
+  if(sendInterval) clearInterval(sendInterval);
+  sendInterval = setInterval(()=>{
+    sendInput();
+  }, 50); // 20Hz
+}
+function stopSendLoop(){
+  if(sendInterval) clearInterval(sendInterval);
+  sendInterval = null;
+}
+
+/* ---------- INPUT SENDING ---------- */
+let pressed = {}; // current pressed state
+function sendInput(){
+  if(!ws || ws.readyState !== 1) return;
+  const payload = {
+    type: 'input',
+    payload: {
+      joystick: { x: round(joy.x), y: round(joy.y) },
+      buttons: {...pressed},
+      analog: { l2: parseFloat(l2El.value)||0, r2: parseFloat(r2El.value)||0 },
+      gyro: lastGyro
+    }
+  };
+  ws.send(JSON.stringify(payload));
+}
+
+function round(n){ return Math.round(n*1000)/1000 }
+
+/* ---------- JOYSTICK TOUCH ---------- */
+function clamp(v,a,b){ return Math.max(a,Math.min(b,v)) }
+function getRectCenter(el){
+  const r = el.getBoundingClientRect();
+  return { x: r.left + r.width/2, y: r.top + r.height/2, w:r.width, h:r.height };
+}
+function pointerDown(e){ dragging=true; pointerMove(e); }
+function pointerMove(e){
+  if(!dragging) return;
+  const p = e.touches ? e.touches[0] : e;
+  const c = getRectCenter(joystick);
+  const dx = p.clientX - c.x;
+  const dy = p.clientY - c.y;
+  const max = c.w * 0.32;
+  const nx = clamp(dx/max, -1, 1);
+  const ny = clamp(dy/max, -1, 1);
+  joy.x = nx * (parseFloat(sensEl.value)||1);
+  joy.y = -ny * (parseFloat(sensEl.value)||1);
+  // update visual
+  stick.style.left = (50 + nx*33) + '%';
+  stick.style.top = (50 + ny*33) + '%';
+}
+function pointerUp(e){ dragging=false; joy={x:0,y:0}; stick.style.left='50%'; stick.style.top='50%'; }
+
+/* attach events */
+joystick.addEventListener('pointerdown', pointerDown);
+window.addEventListener('pointermove', pointerMove);
+window.addEventListener('pointerup', pointerUp);
+joystick.addEventListener('touchstart', pointerDown);
+joystick.addEventListener('touchmove', pointerMove);
+joystick.addEventListener('touchend', pointerUp);
+
+/* ---------- BUTTONS (touch friendly) ---------- */
+function attachBtn(el, name){
+  el.addEventListener('pointerdown', (e)=>{ e.preventDefault(); pressed[name]=1; el.style.transform='scale(.95)'; vibrate(20); sendInput(); });
+  el.addEventListener('pointerup', (e)=>{ delete pressed[name]; el.style.transform=''; sendInput(); });
+  el.addEventListener('pointercancel', ()=>{ delete pressed[name]; el.style.transform=''; sendInput(); });
+  el.addEventListener('touchstart', (e)=>{ e.preventDefault(); pressed[name]=1; el.style.transform='scale(.95)'; vibrate(20); sendInput(); });
+  el.addEventListener('touchend', (e)=>{ delete pressed[name]; el.style.transform=''; sendInput(); });
+}
+attachBtn(buttons.A, 'A'); attachBtn(buttons.B,'B'); attachBtn(buttons.X,'X'); attachBtn(buttons.Y,'Y');
+attachBtn(buttons.Up,'Up'); attachBtn(buttons.Down,'Down'); attachBtn(buttons.Left,'Left'); attachBtn(buttons.Right,'Right');
+attachBtn(buttons.Start,'Start'); attachBtn(buttons.Select,'Select'); attachBtn(buttons.L1,'L1'); attachBtn(buttons.R1,'R1');
+
+/* triggers */
+l2El.addEventListener('input', ()=>{ sendInput(); });
+r2El.addEventListener('input', ()=>{ sendInput(); });
+
+/* fullscreen */
+fullBtn.addEventListener('click', async ()=>{
+  if(document.fullscreenElement) await document.exitFullscreen();
+  else await document.documentElement.requestFullscreen();
+});
+
+/* save on changes */
+[serverIpEl, usernameEl, roomEl, vibrateToggle, gyroToggle, sensEl, autoEl].forEach(el=>{
+  el.addEventListener('change', saveState);
+});
+
+/* ---------- GYRO (DeviceMotion) ---------- */
+let lastGyro = {alpha:0,beta:0,gamma:0};
+function handleMotion(e){
+  if(!gyroToggle.checked) return;
+  // prefer rotationRate or accelerationIncludingGravity? Use rotation (alpha/beta/gamma) via DeviceOrientationEvent if available
+}
+function handleOrientation(evt){
+  if(!gyroToggle.checked) return;
+  const alpha = evt.alpha||0, beta = evt.beta||0, gamma = evt.gamma||0;
+  // apply calibration offset and sensitivity
+  const s = parseFloat(sensEl.value)||1;
+  const nx = clamp((gamma - (calibSet ? calibrated.gamma : 0))/30 * s, -1, 1); // left-right
+  const ny = clamp((beta - (calibSet ? calibrated.beta : 0))/30 * s, -1, 1); // forward-back
+  // if gyro mapping enabled, update joystick (blend with touch: if not dragging)
+  if(!dragging && gyroToggle.checked){
+    joy.x = nx;
+    joy.y = -ny;
+    stick.style.left = (50 + nx*33)+'%';
+    stick.style.top = (50 + ny*33)+'%';
+  }
+  lastGyro = {alpha:alpha,beta:beta,gamma:gamma};
+  tiltVal.textContent = `${Math.round(nx*100)/100}, ${Math.round(ny*100)/100}`;
+}
+allowGyroBtn.addEventListener('click', async ()=>{
+  // iOS requires permission
+  if(typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+    try {
+      const perm = await DeviceMotionEvent.requestPermission();
+      if(perm === 'granted') {
+        window.addEventListener('deviceorientation', handleOrientation);
+        setStatus('Gyro enabled');
+      } else {
+        setStatus('Gyro permission denied');
+      }
+    } catch(e){
+      setStatus('Gyro permission error');
+      console.error(e);
+    }
+  } else {
+    // non-iOS
+    window.addEventListener('deviceorientation', handleOrientation);
+    setStatus('Gyro enabled (browser)');
+  }
+});
+gyroToggle.addEventListener('change', ()=> {
+  saveState();
+  if(!gyroToggle.checked) { window.removeEventListener('deviceorientation', handleOrientation); setStatus('Gyro disabled'); }
+});
+calibBtn.addEventListener('click', ()=> {
+  // take current orientation as neutral
+  calibrated = {...lastGyro};
+  calibSet = true;
+  setStatus('Calibrated');
+});
+
+/* ---------- QR CODE (basic) ---------- */
+/* Simple QR generator (tiny, no lib) — encode ws url as QR using canvas finder pattern - lightweight approach.
+   For reliability it's simplified: we will draw a very small QR using a minimal library-free technique: use Google Chart API is not allowed; so we create a basic data-URI with a simple text representation. Keep it simple: we'll just draw the text and let user copy. */
+qrBtn.addEventListener('click', ()=>{
+  const url = serverIpEl.value.trim();
+  const ctx = qrCanvas.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0,0,qrCanvas.width,qrCanvas.height);
+  ctx.fillStyle = '#000'; ctx.font='14px monospace';
+  const txt = url || 'Enter ws URL';
+  wrapText(ctx, txt, 8, 20, 224, 16);
+  qrModal.style.display = 'flex';
+});
+qrClose.addEventListener('click', ()=> qrModal.style.display='none');
+function wrapText(ctx, text, x, y, maxWidth, lineHeight) {
+  const words = text.split(' ');
+  let line = '';
+  for(let n=0;n<words.length;n++){
+    const testLine = line + words[n] + ' ';
+    const metrics = ctx.measureText(testLine);
+    if(metrics.width > maxWidth && n > 0){
+      ctx.fillText(line, x, y);
+      line = words[n] + ' ';
+      y += lineHeight;
+    } else {
+      line = testLine;
+    }
+  }
+  ctx.fillText(line, x, y);
+}
+
+/* ---------- QUICK ACCESS: show connection info ---------- */
+function updateUIOnConnect(){
+  saveState();
+  if(connected) {
+    whoEl.textContent = (usernameEl.value||'Player')+' → '+(serverIpEl.value||'');
+    connInfoEl.textContent = 'Room: '+(roomEl.value||'room42');
+  }
+}
+
+/* ---------- small helpers ---------- */
+function showMsg(t){ setStatus(t); }
+setInterval(()=>{ if(connected) updateUIOnConnect(); }, 800);
+
+/* ---------- store last gyro for calibration and sending ---------- */
+window.addEventListener('deviceorientation', (e)=>{ lastGyro={alpha:e.alpha||0,beta:e.beta||0,gamma:e.gamma||0} });
+
+/* Save UI preference changes quickly */
+[vibrateToggle, sensEl, autoEl].forEach(el=>el.addEventListener('change', saveState));
+
+/* Auto-save on page hide */
+window.addEventListener('pagehide', saveState);
+
+/* initial message */
+setStatus('Ready — change settings and press Connect.');
+
+/* expose vibrate toggle feedback on button presses: globally handled inside attachBtn */
+
+/* ---------- AUTO RECONNECT LOGIC (simple) ---------- */
+let reconnectAttempts=0;
+setInterval(()=>{
+  if(!ws || ws.readyState===3 || ws.readyState===0) {
+    if(autoEl.checked && serverIpEl.value.trim() && !connected) {
+      reconnectAttempts++;
+      if(reconnectAttempts <= 6) {
+        setStatus('Auto-reconnect attempt '+reconnectAttempts);
+        connectToServer();
+      } else {
+        // back off
+      }
+    }
+  } else {
+    reconnectAttempts=0;
+  }
+}, 5000);
+
+/* ---------- expose shortcuts for debug ---------- */
+window._pg = { connect: connectToServer, ws: () => ws, state: ()=> JSON.parse(localStorage.getItem(savedKey)||'{}') };
+
+</script>
+</body>
+</html>
